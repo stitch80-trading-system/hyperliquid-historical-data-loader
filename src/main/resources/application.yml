@@ -1,0 +1,67 @@
+server:
+  port: 8091
+
+spring:
+  application:
+    name: hyperliquid-historical-data-loader
+
+# Hyperliquid REST API settings
+# API docs: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint
+# No authentication required for market data (info endpoint)
+hyperliquid:
+  base-url: https://api.hyperliquid.xyz
+  # Hyperliquid returns up to ~500 candles per request
+  max-candles-per-request: 500
+  # Delay between paginated API calls (ms)
+  # candleSnapshot = 20 weight, limit = 1200 weight/min → max ~60 req/min
+  # 1100ms delay = ~54 req/min (safe margin)
+  request-delay-ms: 1100
+
+# Kafka settings — must match existing infrastructure
+kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  schema-registry-url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+  topic-prefix: hist.hyperliquid.klines
+
+  # Producer tuning
+  producer:
+    acks: all
+    retries: 3
+    linger-ms: 5
+    batch-size: 16384
+    compression-type: snappy
+
+  # Topic provisioning defaults — applied when creating new topics
+  topic:
+    partitions: 1
+    replication-factor: 1
+    retention-ms: -1
+    cleanup-policy: delete
+
+# Job settings
+job:
+  progress-log-interval: 500
+
+# Logging
+logging:
+  level:
+    com.stitch80: DEBUG
+    org.apache.kafka: WARN
+    io.confluent: WARN
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+# Actuator endpoints
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true

@@ -1,0 +1,81 @@
+{
+  "namespace": "com.stitch80.historicalloader.avro",
+  "type": "record",
+  "name": "HistoricalKlineEvent",
+  "doc": "Historical kline/candlestick data loaded from Hyperliquid REST API",
+  "fields": [
+    {
+      "name": "symbol",
+      "type": "string",
+      "doc": "Coin identifier, e.g. BTC, ETH, or HIP-3 format XYZ:GOLD"
+    },
+    {
+      "name": "interval",
+      "type": "string",
+      "doc": "Kline interval, e.g. 1d, 4h, 1h"
+    },
+    {
+      "name": "openTime",
+      "type": "long",
+      "doc": "Kline open time (ms since epoch)"
+    },
+    {
+      "name": "closeTime",
+      "type": "long",
+      "doc": "Kline close time (ms since epoch)"
+    },
+    {
+      "name": "open",
+      "type": "string",
+      "doc": "Open price (string for decimal precision)"
+    },
+    {
+      "name": "high",
+      "type": "string",
+      "doc": "High price"
+    },
+    {
+      "name": "low",
+      "type": "string",
+      "doc": "Low price"
+    },
+    {
+      "name": "close",
+      "type": "string",
+      "doc": "Close price"
+    },
+    {
+      "name": "baseVolume",
+      "type": "string",
+      "doc": "Trading volume"
+    },
+    {
+      "name": "quoteVolume",
+      "type": "string",
+      "doc": "Quote asset volume (not provided by Hyperliquid, defaults to 0)",
+      "default": "0"
+    },
+    {
+      "name": "numberOfTrades",
+      "type": "long",
+      "doc": "Number of trades in this kline"
+    },
+    {
+      "name": "takerBuyBaseVolume",
+      "type": "string",
+      "doc": "Taker buy base volume (not provided by Hyperliquid, defaults to 0)",
+      "default": "0"
+    },
+    {
+      "name": "takerBuyQuoteVolume",
+      "type": "string",
+      "doc": "Taker buy quote volume (not provided by Hyperliquid, defaults to 0)",
+      "default": "0"
+    },
+    {
+      "name": "ingestionTime",
+      "type": "long",
+      "doc": "When our loader ingested this record (ms since epoch)"
+    }
+  ]
+}
