@@ -50,7 +50,7 @@ SCHEMA_REGISTRY_URL=http://schema-registry:8081 \
 java -jar build/libs/hyperliquid-historical-data-loader-1.0.0-SNAPSHOT.jar
 ```
 
-The service starts on **port 8091** by default.
+The service starts on **port 8092** by default.
 
 ## Configuration Reference
 
@@ -60,7 +60,7 @@ All properties are defined in `src/main/resources/application.yml`.
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `server.port` | `8091` | HTTP server port |
+| `server.port` | `8092` | HTTP server port |
 
 ### Hyperliquid API
 
@@ -111,7 +111,7 @@ All properties are defined in `src/main/resources/application.yml`.
 
 ## API Reference
 
-Base URL: `http://localhost:8091`
+Base URL: `http://localhost:8092`
 
 ---
 
@@ -122,7 +122,7 @@ Base URL: `http://localhost:8091`
 Starts a background job to load historical klines for one instrument.
 
 ```bash
-curl -X POST http://localhost:8091/api/v1/jobs/klines \
+curl -X POST http://localhost:8092/api/v1/jobs/klines \
   -H "Content-Type: application/json" \
   -d '{
     "coin": "BTC",
@@ -170,7 +170,7 @@ curl -X POST http://localhost:8091/api/v1/jobs/klines \
 Starts parallel background jobs for multiple instruments with the same interval and time range.
 
 ```bash
-curl -X POST http://localhost:8091/api/v1/jobs/klines/batch \
+curl -X POST http://localhost:8092/api/v1/jobs/klines/batch \
   -H "Content-Type: application/json" \
   -d '{
     "coins": ["BTC", "ETH", "SOL", "xyz:GOLD"],
@@ -198,7 +198,7 @@ curl -X POST http://localhost:8091/api/v1/jobs/klines/batch \
 **`GET /api/v1/jobs/{id}`**
 
 ```bash
-curl http://localhost:8091/api/v1/jobs/a1b2c3d4-e5f6-7890-abcd-ef1234567890
+curl http://localhost:8092/api/v1/jobs/a1b2c3d4-e5f6-7890-abcd-ef1234567890
 ```
 
 **Response:** `200 OK`
@@ -230,7 +230,7 @@ Returns `404 Not Found` if the job ID does not exist.
 **`GET /api/v1/jobs`**
 
 ```bash
-curl http://localhost:8091/api/v1/jobs
+curl http://localhost:8092/api/v1/jobs
 ```
 
 **Response:** `200 OK` — array of all `JobResponse` objects, sorted by creation time (newest first).
@@ -279,13 +279,13 @@ The service validates all requests before accepting them. Invalid requests retur
 ### Health Check
 
 ```bash
-curl http://localhost:8091/health
+curl http://localhost:8092/health
 ```
 
 ### Prometheus Metrics
 
 ```bash
-curl http://localhost:8091/prometheus
+curl http://localhost:8092/prometheus
 ```
 
 **Application-specific metrics:**
@@ -299,7 +299,7 @@ curl http://localhost:8091/prometheus
 ### Application Info
 
 ```bash
-curl http://localhost:8091/info
+curl http://localhost:8092/info
 ```
 
 ## Troubleshooting
@@ -348,7 +348,7 @@ The default delay of 1100ms between requests provides a safe margin below Hyperl
 ### Load BTC daily data for 2023
 
 ```bash
-curl -X POST http://localhost:8091/api/v1/jobs/klines \
+curl -X POST http://localhost:8092/api/v1/jobs/klines \
   -H "Content-Type: application/json" \
   -d '{
     "coin": "BTC",
@@ -361,7 +361,7 @@ curl -X POST http://localhost:8091/api/v1/jobs/klines \
 ### Load multiple instruments for backtesting
 
 ```bash
-curl -X POST http://localhost:8091/api/v1/jobs/klines/batch \
+curl -X POST http://localhost:8092/api/v1/jobs/klines/batch \
   -H "Content-Type: application/json" \
   -d '{
     "coins": ["BTC", "ETH", "SOL"],
@@ -373,7 +373,7 @@ curl -X POST http://localhost:8091/api/v1/jobs/klines/batch \
 ### Load HIP-3 gold data
 
 ```bash
-curl -X POST http://localhost:8091/api/v1/jobs/klines \
+curl -X POST http://localhost:8092/api/v1/jobs/klines \
   -H "Content-Type: application/json" \
   -d '{
     "coin": "xyz:GOLD",
@@ -386,8 +386,8 @@ curl -X POST http://localhost:8091/api/v1/jobs/klines \
 
 ```bash
 # Get the job ID from the submit response, then poll:
-curl http://localhost:8091/api/v1/jobs/YOUR_JOB_ID
+curl http://localhost:8092/api/v1/jobs/YOUR_JOB_ID
 
 # Or list all jobs to see overall status:
-curl http://localhost:8091/api/v1/jobs
+curl http://localhost:8092/api/v1/jobs
 ```

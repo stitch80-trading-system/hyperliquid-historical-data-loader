@@ -28,7 +28,7 @@ flowchart LR
     end
 
     subgraph TradingSystem
-        Loader["Historical Data Loader<br/>(this service, :8091)"]
+        Loader["Historical Data Loader<br/>(this service, :8092)"]
         Kafka["Apache Kafka"]
         SR["Schema Registry"]
         Core["Processing Core<br/>(Kafka Streams)"]
