@@ -117,6 +117,10 @@ class JobService(
 
         val sample = Timer.start()
 
+        // Declared outside the try so the catch block can report how many calls
+        // were made before the failure.
+        var apiCalls = 0L
+
         try {
             val job = jobs[jobId]
                 ?: throw IllegalStateException("Job $jobId not found in registry")
@@ -133,6 +137,7 @@ class JobService(
                 interval = interval,
                 startTime = startTime,
                 endTime = endTime,
+                onApiCall = { apiCalls = it },
             ).onEach { kline ->
                 val headers = RecordHeaders().apply {
                     add(WARMUP_HEADER, "true".toByteArray())
@@ -146,7 +151,7 @@ class JobService(
                 recordCount++
 
                 if (recordCount % jobProperties.progressLogInterval == 0L) {
-                    updateJob(jobId) { copy(recordsLoaded = recordCount) }
+                    updateJob(jobId) { copy(recordsLoaded = recordCount, totalApiCalls = apiCalls) }
                     logger.info { "Job $jobId — progress: $recordCount records loaded" }
                 }
             }.collect()
@@ -157,6 +162,7 @@ class JobService(
                 copy(
                     status = JobStatus.COMPLETED,
                     recordsLoaded = recordCount,
+                    totalApiCalls = apiCalls,
                     completedAt = Instant.now(),
                 )
             }
@@ -170,6 +176,9 @@ class JobService(
                 copy(
                     status = JobStatus.FAILED,
                     errorMessage = "${e::class.simpleName}: ${e.message}",
+                    // Recorded on failure too: how far a job got before dying is the first
+                    // thing you want when diagnosing a rate limit or a truncated backfill.
+                    totalApiCalls = apiCalls,
                     completedAt = Instant.now(),
                 )
             }

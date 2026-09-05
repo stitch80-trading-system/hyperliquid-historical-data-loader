@@ -53,6 +53,9 @@ class HyperliquidKlineClient(
      * @param interval  Kline interval (e.g. "1d", "4h")
      * @param startTime  Start of time range (epoch ms, inclusive)
      * @param endTime  End of time range (epoch ms, inclusive)
+     * @param onApiCall  Invoked after each completed API call with the running call count.
+     *   The count cannot be a return value because this is a Flow of klines, so a job that
+     *   wants to record it (for rate-limit budgeting) has to observe it as it goes.
      * @return Flow of KlineData records, chronologically ordered
      */
     fun fetchKlines(
@@ -60,6 +63,7 @@ class HyperliquidKlineClient(
         interval: String,
         startTime: Long,
         endTime: Long,
+        onApiCall: (Long) -> Unit = {},
     ): Flow<KlineData> = flow {
         var cursor = startTime
         var apiCallCount = 0L
@@ -72,6 +76,7 @@ class HyperliquidKlineClient(
         while (cursor < endTime) {
             val batch = fetchBatch(coin, interval, cursor, endTime)
             apiCallCount++
+            onApiCall(apiCallCount)
 
             if (batch.isEmpty()) {
                 logger.info { "Empty batch received at cursor=$cursor — no more data available" }
