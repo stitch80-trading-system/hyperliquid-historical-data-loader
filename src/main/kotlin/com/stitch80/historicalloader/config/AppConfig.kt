@@ -11,6 +11,7 @@ import org.apache.kafka.common.serialization.StringSerializer
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.web.reactive.function.client.ExchangeStrategies
 import org.springframework.web.reactive.function.client.WebClient
 import java.util.*
 
@@ -22,6 +23,13 @@ class AppConfig {
     fun webClient(hyperliquidProperties: HyperliquidProperties): WebClient =
         WebClient.builder()
             .baseUrl(hyperliquidProperties.baseUrl)
+            // Hyperliquid caps candleSnapshot at ~5,000 candles (~704 KB observed); the 256 KB
+            // WebClient default is below that. See HyperliquidProperties.maxInMemorySizeBytes.
+            .exchangeStrategies(
+                ExchangeStrategies.builder()
+                    .codecs { it.defaultCodecs().maxInMemorySize(hyperliquidProperties.maxInMemorySizeBytes) }
+                    .build()
+            )
             .build()
 
     @Bean

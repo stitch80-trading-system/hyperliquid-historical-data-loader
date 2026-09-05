@@ -10,8 +10,15 @@ spring:
 # No authentication required for market data (info endpoint)
 hyperliquid:
   base-url: https://api.hyperliquid.xyz
-  # Hyperliquid returns up to ~500 candles per request
+  # Completion heuristic, NOT a request bound: a batch smaller than this means the range is
+  # exhausted. Requests span the whole remaining range and Hyperliquid caps the response
+  # server-side at ~5,000 candles, so keeping this well below that cap is deliberate — it
+  # defers termination to the empty-batch check rather than guessing from batch size.
   max-candles-per-request: 500
+
+  # Ceiling on a single buffered response body. Spring's 256 KB default is below Hyperliquid's
+  # ~704 KB worst case and fails backfills with DataBufferLimitException.
+  max-in-memory-size-bytes: 4194304
   # Delay between paginated API calls (ms)
   # candleSnapshot = 20 weight, limit = 1200 weight/min → max ~60 req/min
   # 1100ms delay = ~54 req/min (safe margin)
