@@ -179,7 +179,21 @@ class HyperliquidKlineClient(
                 consecutiveEmptyWindows = 0
             }
 
+            // Emit only what falls inside the window actually requested.
+            //
+            // A monotonic high-water mark is NOT safe here. This API sometimes ignores the
+            // requested bounds and answers with the most recent ~5000 candles instead. Since
+            // windows are walked oldest-first, one such response advances a high-water mark to
+            // "now" and every later window is then discarded as already-seen — which silently
+            // truncated ARB 4h to 5001 rows starting at the cap boundary while its own log
+            // showed all 16 windows fetched.
+            //
+            // Windows are disjoint, so bounding each batch by its own window both drops those
+            // out-of-range responses and makes cross-window duplicates impossible. The
+            // secondary high-water check still absorbs the inclusive-boundary overlap where a
+            // window returns its final candle plus the next window's first.
             for (kline in batch) {
+                if (kline.openTime < window.first || kline.openTime > window.last) continue
                 if (kline.openTime > lastEmittedOpenTime) {
                     emit(kline)
                     lastEmittedOpenTime = kline.openTime
