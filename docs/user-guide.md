@@ -67,7 +67,7 @@ All properties are defined in `src/main/resources/application.yml`.
 | Property | Default | Description |
 |----------|---------|-------------|
 | `hyperliquid.base-url` | `https://api.hyperliquid.xyz` | Hyperliquid REST API base URL |
-| `hyperliquid.max-candles-per-request` | `500` | Max candles returned per API call (Hyperliquid hard limit) |
+| `hyperliquid.max-candles-per-window` | `250` | Size of each request window, in candles' worth of time for the interval. Not a Hyperliquid limit on response size — the client walks the requested range in fixed windows because neither an empty nor a short response can be trusted to mean history is exhausted. Chosen empirically: 500, 400 and 360 return zero rows for ARB 4h from 2023-03-22 while 300 and below return the correct data. |
 | `hyperliquid.request-delay-ms` | `1100` | Delay in ms between paginated API calls for rate limiting |
 
 ### Kafka

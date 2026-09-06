@@ -166,7 +166,11 @@ REST controller exposing four endpoints for submitting load jobs and querying th
 Central orchestrator. Validates incoming requests (coin format, interval, timestamps), creates `JobState` entries tracked in a `ConcurrentHashMap`, and launches background coroutines via `SupervisorJob` for fault isolation. Coordinates topic preparation, data fetching, and Kafka production. Logs progress every 500 records (configurable).
 
 ### HyperliquidKlineClient
-Paginated REST client that calls Hyperliquid's `candleSnapshot` endpoint. Returns a Kotlin `Flow<KlineData>` for backpressure-friendly streaming. Fetches up to 500 candles per request, advances the cursor past the last candle's `closeTime` to avoid duplicates, and delays 1100ms between calls to respect rate limits (20 weight/call, 1200 weight/min).
+REST client that calls Hyperliquid's `candleSnapshot` endpoint. Returns a Kotlin `Flow<KlineData>` for backpressure-friendly streaming.
+
+Rather than chasing a cursor and stopping when a response looks exhausted, it splits the requested `[startTime, endTime]` range into fixed-size time windows — each `maxCandlesPerWindow` candles' worth of time for the interval, via the `windowsFor`/`intervalMillis` companion functions — and requests every window in order, regardless of what came back. It never infers completion from an empty or short response, because that inference proved unreliable against the live API: a wide unbounded window returns the server's most recent ~5,000 candles rather than the start of history, and an in-range window can come back empty for reasons that do not correlate with range size, start date, or subdivision. The caller's start and end times are the only signal for when to stop.
+
+Each response is bounded to the window that was actually requested before being emitted. Windows are disjoint, so this discards responses the API anchored elsewhere and makes cross-window duplicates impossible; a strictly-increasing `openTime` check then absorbs the inclusive-boundary overlap, since a window sized for N candles has been observed returning N+1. It still delays between calls (1100ms by default) to respect rate limits (20 weight/call, 1200 weight/min).
 
 ### KafkaTopicManager
 Manages Kafka topic lifecycle using `AdminClient`. Before ingestion, either creates the topic (if missing) or clears existing records (if present). Topics are created with 1 partition, replication factor 1, and infinite retention.
