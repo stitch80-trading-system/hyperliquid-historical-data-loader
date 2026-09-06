@@ -16,16 +16,16 @@ data class HyperliquidProperties(
      * backfill with `DataBufferLimitException` (it took out `xyz:XYZ100 4h` at 284 KB while
      * `xyz:NVDA 4h` at 245 KB squeaked through).
      *
-     * `fetchKlines` now walks fixed windows of `maxCandlesPerWindow` candles (default 500),
-     * so a worst-case response is roughly a tenth of that 704 KB figure — comfortably under
-     * even the old 256 KB default. The 4 MB ceiling is kept anyway as harmless headroom: it
-     * costs nothing unused, and it means a future change to window size doesn't silently
-     * reopen this failure mode.
+     * `fetchKlines` now walks fixed windows of `maxCandlesPerWindow` candles (default 250),
+     * so a worst-case response is roughly a twentieth of that 704 KB figure — around 35 KB,
+     * comfortably under even the old 256 KB default. The 4 MB ceiling is kept anyway as
+     * harmless headroom: it costs nothing unused, and it means a future change to window size
+     * doesn't silently reopen this failure mode.
      */
     val maxInMemorySizeBytes: Int = DEFAULT_MAX_IN_MEMORY_SIZE_BYTES,
 ) {
     companion object {
-        /** 4 MB — headroom well beyond any response a 500-candle window can produce. */
+        /** 4 MB — headroom well beyond any response a 250-candle window can produce. */
         const val DEFAULT_MAX_IN_MEMORY_SIZE_BYTES: Int = 4 * 1024 * 1024
     }
 }
