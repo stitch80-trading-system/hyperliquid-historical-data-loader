@@ -10,11 +10,15 @@ spring:
 # No authentication required for market data (info endpoint)
 hyperliquid:
   base-url: https://api.hyperliquid.xyz
-  # Completion heuristic, NOT a request bound: a batch smaller than this means the range is
-  # exhausted. Requests span the whole remaining range and Hyperliquid caps the response
-  # server-side at ~5,000 candles, so keeping this well below that cap is deliberate — it
-  # defers termination to the empty-batch check rather than guessing from batch size.
-  max-candles-per-request: 500
+  # Size of each fixed request window, in candles — NOT a completion heuristic. fetchKlines
+  # walks startTime..endTime in windows of maxCandlesPerWindow * intervalMillis(interval) and
+  # requests every one of them unconditionally, because neither an empty nor a short response
+  # can be trusted to mean "range exhausted": a wide, unbounded window silently truncates to
+  # the most recent ~5,000 candles server-side, and even an in-range window can legitimately
+  # come back empty for reasons that don't correlate with range, start date, or subdivision.
+  # 500 is empirically safe — it works from multiple start dates and for HIP-3 coins, and
+  # keeps responses well under both this size and the old server-side ~5,000-candle ceiling.
+  max-candles-per-window: 500
 
   # Ceiling on a single buffered response body. Spring's 256 KB default is below Hyperliquid's
   # ~704 KB worst case and fails backfills with DataBufferLimitException.

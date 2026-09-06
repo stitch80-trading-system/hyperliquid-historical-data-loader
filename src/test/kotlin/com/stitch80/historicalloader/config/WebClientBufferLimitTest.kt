@@ -51,7 +51,7 @@ class WebClientBufferLimitTest {
 
     private fun propertiesWith(maxInMemorySizeBytes: Int) = HyperliquidProperties(
         baseUrl = baseUrl,
-        maxCandlesPerRequest = 500,
+        maxCandlesPerWindow = 500,
         requestDelayMs = 0,
         maxInMemorySizeBytes = maxInMemorySizeBytes,
     )

@@ -14,6 +14,15 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Test to discover historical data depth for key traditional assets on Hyperliquid.
+ *
+ * A single wide `candleSnapshot` query (as used below) is capped server-side at 5,000 rows
+ * and truncated to the most recent window when the true range is larger — it is not a
+ * measurement of how far back a coin's history goes. Verified 2026-09-06: a 2019-01-01-to-now
+ * query for BTC 4h returns exactly 5,000 rows starting 2024-05-25, silently discarding
+ * everything before that date; the same cap applies at any interval, including the 1d queries
+ * below. Any coin here that reports exactly 5,000 candles has unknown true depth and must be
+ * re-measured with a windowed walk (see `HyperliquidKlineClient.windowsFor` / `fetchKlines`),
+ * not a single wide request.
  */
 class HyperliquidHistoryDepthTest {
 

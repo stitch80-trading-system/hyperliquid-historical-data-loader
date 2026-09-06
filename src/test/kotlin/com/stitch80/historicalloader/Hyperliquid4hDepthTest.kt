@@ -12,6 +12,17 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/**
+ * A single wide `candleSnapshot` query (as used below) is capped server-side at 5,000 rows
+ * and truncated to the most recent window when the true range is larger — it is not a
+ * measurement of how far back a coin's history goes. Verified 2026-09-06: a 2019-01-01-to-now
+ * query for BTC 4h returns exactly 5,000 rows starting 2024-05-25, silently discarding
+ * everything before that date. `BTC` is in the instrument list below, so this test reports
+ * "5000 candles from 2024-05-25" as if that were BTC's true 4h depth — it isn't; BTC's true
+ * depth is unknown from this query alone. Any coin here that reports exactly 5,000 candles
+ * has unknown true depth and must be re-measured with a windowed walk (see
+ * `HyperliquidKlineClient.windowsFor` / `fetchKlines`), not a single wide request.
+ */
 class Hyperliquid4hDepthTest {
 
     private val mapper = jacksonObjectMapper()
