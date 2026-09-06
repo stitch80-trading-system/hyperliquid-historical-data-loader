@@ -18,7 +18,20 @@ hyperliquid:
   # come back empty for reasons that don't correlate with range, start date, or subdivision.
   # 500 is empirically safe — it works from multiple start dates and for HIP-3 coins, and
   # keeps responses well under both this size and the old server-side ~5,000-candle ceiling.
-  max-candles-per-window: 500
+  # 250, not 500, and the size is load-bearing rather than a performance knob.
+  #
+  # Measured against ARB 4h from 2023-03-22: windows of 500, 400 and 360 candles
+  # return ZERO rows, while 300, 250, 200, 150 and 100 all return the correct
+  # in-range data starting at its true first bar of 2023-03-23. BTC 4h shows the
+  # same shape at a different threshold — 500 works from 2023, 2025 and 2026 but
+  # not from 2024-01-01, where even 60 candles returns nothing.
+  #
+  # No coherent rule was found for when this API refuses a window, so 250 is an
+  # empirically safer size, NOT a guarantee. The real safety net is comparing
+  # loaded rows against an expected bar count (devops/scripts/backfill_universe.py
+  # flags anything under 90% as SHORT) — that is what caught the ARB truncation
+  # when both this loader and the job status reported success.
+  max-candles-per-window: 250
 
   # Ceiling on a single buffered response body. Spring's 256 KB default is below Hyperliquid's
   # ~704 KB worst case and fails backfills with DataBufferLimitException.
