@@ -41,5 +41,6 @@ class KlineAvroMapper {
         put("takerBuyBaseVolume", "0")
         put("takerBuyQuoteVolume", "0")
         put("ingestionTime", ingestionTime)
+        put("dataSource", "venue")
     }
 }

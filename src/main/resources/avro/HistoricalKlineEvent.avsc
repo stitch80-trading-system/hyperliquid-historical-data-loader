@@ -76,6 +76,12 @@
       "name": "ingestionTime",
       "type": "long",
       "doc": "When our loader ingested this record (ms since epoch)"
+    },
+    {
+      "name": "dataSource",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "Evidence tier: venue (real venue API), proxy (Yahoo daily proxy), or unknown"
     }
   ]
 }
