@@ -41,6 +41,14 @@ flowchart LR
   been observed returning nothing for a valid window, and returning the most recent candles
   instead of the requested ones. Each response is cut to its own window and duplicates are
   dropped by open time.
+- **Closed candles only.** A candle is published only if it had closed at least 2 s (the
+  safety margin for clock differences) before the job started fetching, so the candle still
+  forming is left out. No window is requested past that moment.
+- **Retry.** A window request that ends in an IO error, a timeout, HTTP 429 or HTTP 5xx is
+  repeated, by default up to 5 attempts in all, with a wait that starts at 1 s, doubles up to
+  30 s, and is never shorter than the request delay or a `Retry-After` header. A `Retry-After`
+  above 5 minutes fails the job instead. Other statuses fail the job at once. The job's error
+  message names the status and the attempts.
 - **Rate limiting.** `candleSnapshot` costs 20 weight out of 1200 per minute; the delay of
   1100 ms between windows is about 54 requests per minute for one job.
 - **Topics.** `hist.hyperliquid.klines.<coin>.<interval>`, lowercased, with `:` replaced by
@@ -74,6 +82,12 @@ reference, and [architecture](docs/architecture.md) has the component diagrams.
 | `hyperliquid.max-candles-per-window` | `250` | |
 | `hyperliquid.request-delay-ms` | `1100` | |
 | `hyperliquid.max-in-memory-size-bytes` | `4194304` | |
+| `hyperliquid.retry.max-attempts` | `5` | |
+| `hyperliquid.retry.initial-backoff-ms` | `1000` | |
+| `hyperliquid.retry.max-backoff-ms` | `30000` | |
+| `hyperliquid.retry.request-timeout-ms` | `30000` | |
+| `hyperliquid.retry.max-retry-after-ms` | `300000` | |
+| `hyperliquid.closed-candle-margin-ms` | `2000` | |
 | `kafka.bootstrap-servers` | `localhost:9092` | `KAFKA_BOOTSTRAP_SERVERS` |
 | `kafka.schema-registry-url` | `http://localhost:8081` | `SCHEMA_REGISTRY_URL` |
 | `kafka.topic-prefix` | `hist.hyperliquid.klines` | |
@@ -89,10 +103,11 @@ the Compose stack of the [devops repository](https://github.com/stitch80-trading
 ./gradlew bootRun   # start on port 8092
 ```
 
-The windowing, deduplication, call counting, buffer limit, keying and mapping tests run
-offline against a local HTTP server or mocks. Four classes (`HyperliquidApiTest`,
-`HyperliquidHip3Test`, `HyperliquidHistoryDepthTest`, `Hyperliquid4hDepthTest`) are
-exploratory probes of the live API: they need internet access, and CI does not run them.
+The windowing, deduplication, closed-candle, retry, job result, call counting, buffer limit,
+keying and mapping tests run offline against a local HTTP server or mocks. Four classes
+(`HyperliquidApiTest`, `HyperliquidHip3Test`, `HyperliquidHistoryDepthTest`,
+`Hyperliquid4hDepthTest`) are exploratory probes of the live API: they need internet access,
+and CI does not run them.
 
 ## Known limitations
 
@@ -101,9 +116,7 @@ exploratory probes of the live API: they need internet access, and CI does not r
   (`scripts/backfill_universe.py` in the devops repository does this).
 - A completed job therefore does not prove the history is complete.
 - The delay paces one job only, and a batch request starts its jobs in parallel.
-- A failed request fails the job; there is no retry. Job state is held in memory.
-- If `endTime` reaches the present, the still-open candle is published like a closed one, so the
-  processing core would compute on a partial candle. Found by code reading, not reproduced.
+- Job state is held in memory and is lost on restart.
 
 ## License
 

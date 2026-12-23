@@ -175,6 +175,8 @@ Rather than chasing a cursor and stopping when a response looks exhausted, it sp
 
 Each response is bounded to the window that was actually requested before being emitted. Windows are disjoint, so this discards responses the API anchored elsewhere and makes cross-window duplicates impossible; a strictly-increasing `openTime` check then absorbs the inclusive-boundary overlap, since a window sized for N candles has been observed returning N+1. It still delays between calls (1100ms by default) to respect rate limits (20 weight/call, 1200 weight/min).
 
+Only candles that had closed (with a 2 s safety margin) when the fetch started are emitted, and no window is requested past that moment. Each request is retried on IO errors, timeouts, HTTP 429 and 5xx with a doubling wait (`RequestRetry.kt`).
+
 ### KafkaTopicManager
 Manages Kafka topic lifecycle using `AdminClient`. Before ingestion, either creates the topic (if missing) or clears existing records (if present). Topics are created with 1 partition, replication factor 1, and infinite retention.
 
@@ -240,13 +242,15 @@ hyperliquid-historical-data-loader/
     │   │   ├── config/
     │   │   │   ├── AppConfig.kt
     │   │   │   ├── HyperliquidProperties.kt
+    │   │   │   ├── RetryProperties.kt
     │   │   │   ├── KafkaProperties.kt
     │   │   │   └── JobProperties.kt
     │   │   ├── controller/
     │   │   │   ├── KlineJobController.kt
     │   │   │   └── GlobalExceptionHandler.kt
     │   │   ├── hyperliquid/
-    │   │   │   └── HyperliquidKlineClient.kt
+    │   │   │   ├── HyperliquidKlineClient.kt
+    │   │   │   └── RequestRetry.kt
     │   │   ├── job/
     │   │   │   └── JobService.kt
     │   │   ├── kafka/
@@ -268,12 +272,18 @@ hyperliquid-historical-data-loader/
             ├── HyperliquidHip3Test.kt             (live API)
             ├── HyperliquidHistoryDepthTest.kt     (live API)
             ├── config/
+            │   ├── RetryPropertiesTest.kt
             │   └── WebClientBufferLimitTest.kt
             ├── hyperliquid/
             │   ├── ApiCallCountTest.kt
+            │   ├── ClosedCandleTest.kt
             │   ├── FetchKlinesOverlapDedupeTest.kt
             │   ├── FetchKlinesWindowBoundsRegressionTest.kt
-            │   └── HyperliquidKlineClientWindowingTest.kt
+            │   ├── HyperliquidKlineClientWindowingTest.kt
+            │   ├── RequestRetryTest.kt
+            │   └── StubKlineServer.kt
+            ├── job/
+            │   └── JobServiceTest.kt
             ├── kafka/
             │   └── KlineKafkaProducerTest.kt
             └── serialization/
