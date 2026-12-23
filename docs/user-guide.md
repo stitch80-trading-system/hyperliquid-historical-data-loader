@@ -4,12 +4,12 @@
 
 | Requirement | Details |
 |-------------|---------|
-| **JDK 17+** | Required to build and run the application |
+| **JDK 17** | The Gradle build uses a Java 17 toolchain |
 | **Apache Kafka** | Running broker (default: `localhost:9092`) |
 | **Confluent Schema Registry** | Running instance (default: `http://localhost:8081`) |
 | **Network access** | Outbound HTTPS to `api.hyperliquid.xyz` |
 
-In the TradingSystem Docker setup, Kafka and Schema Registry are provided by the `docker-compose` stack in the `devops/` directory.
+In the TradingSystem Docker setup, Kafka and Schema Registry are provided by the Docker Compose stack in the [devops repository](https://github.com/stitch80-trading-system/devops).
 
 ## Building
 
@@ -69,6 +69,7 @@ All properties are defined in `src/main/resources/application.yml`.
 | `hyperliquid.base-url` | `https://api.hyperliquid.xyz` | Hyperliquid REST API base URL |
 | `hyperliquid.max-candles-per-window` | `250` | Size of each request window, in candles' worth of time for the interval. Not a Hyperliquid limit on response size — the client walks the requested range in fixed windows because neither an empty nor a short response can be trusted to mean history is exhausted. Chosen empirically: 500, 400 and 360 return zero rows for ARB 4h from 2023-03-22 while 300 and below return the correct data. |
 | `hyperliquid.request-delay-ms` | `1100` | Delay in ms between paginated API calls for rate limiting |
+| `hyperliquid.max-in-memory-size-bytes` | `4194304` | Largest HTTP response body the client will buffer |
 
 ### Kafka
 
@@ -212,8 +213,8 @@ curl http://localhost:8092/api/v1/jobs/a1b2c3d4-e5f6-7890-abcd-ef1234567890
   "endTime": 1704067200000,
   "topic": "hist.hyperliquid.klines.btc.1d",
   "status": "COMPLETED",
-  "recordsLoaded": 365,
-  "totalApiCalls": 1,
+  "recordsLoaded": 366,
+  "totalApiCalls": 2,
   "errorMessage": null,
   "createdAt": "2024-01-15T10:30:00Z",
   "startedAt": "2024-01-15T10:30:00.050Z",
@@ -308,7 +309,7 @@ curl http://localhost:8092/info
 
 The job is still fetching data. For large time ranges with small intervals (e.g., `1m` over a year), the process can take a long time due to sequential pagination with 1100ms delays between API calls.
 
-**Estimate:** ~500 candles per request, ~54 requests/minute. Loading 1 year of 1-minute data (~525,600 candles) takes approximately 1,050 requests or ~20 minutes.
+**Estimate:** one request per 250-candle window, at most about 54 requests/minute. Loading 1 year of 1-minute data (525,600 candles) takes 2,103 requests, or about 39 minutes plus response time.
 
 ### Job failed with connection error
 
@@ -320,7 +321,7 @@ Verify that Kafka and Schema Registry are running and reachable:
 
 ```bash
 # Check Kafka
-docker exec kafka kafka-broker-api-versions --bootstrap-server localhost:9092
+docker exec kafka-1 kafka-broker-api-versions.sh --bootstrap-server localhost:9090
 
 # Check Schema Registry
 curl http://localhost:8081/subjects
