@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.flow
 import mu.KotlinLogging
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
-import org.springframework.web.reactive.function.client.awaitBody
+import org.springframework.web.reactive.function.client.bodyToMono
+import java.time.Clock
 import java.time.Instant
 
 /**
@@ -39,12 +40,16 @@ import java.time.Instant
  *   1. Preserves chronological ordering for Kafka — no need to sort/reorder
  *   2. Respects Hyperliquid rate limits (20 weight per candleSnapshot, 1200 weight/min)
  *
+ * Only closed candles are emitted. The exchange also returns the candle that is still forming,
+ * which the processing core would treat as final.
+ *
  * Returns a Kotlin Flow that emits KlineData records in chronological order.
  */
 @Component
 class HyperliquidKlineClient(
     private val webClient: WebClient,
     private val hyperliquidProperties: HyperliquidProperties,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
 
     companion object {
@@ -123,6 +128,9 @@ class HyperliquidKlineClient(
      * has been requested; it never exits early. Overlap between adjacent windows is resolved
      * by keeping only strictly increasing open times.
      *
+     * A candle is emitted only if it closed before the fetch started, and no window is requested
+     * past that moment, so an `endTime` in the future behaves like "now".
+     *
      * A long run of consecutive empty windows is logged as a WARN (not aborted — an early
      * `startTime` legitimately predates a coin's listing), but every window's row count is
      * logged regardless, so a gap is always visible rather than inferred.
@@ -148,7 +156,12 @@ class HyperliquidKlineClient(
         var consecutiveEmptyWindows = 0
 
         val windowSpanMs = hyperliquidProperties.maxCandlesPerWindow * intervalMillis(interval)
-        val windows = windowsFor(startTime, endTime, windowSpanMs)
+        // Read once, before any request: a candle that closed by now is complete in every later
+        // response, and one cutoff for all windows cannot leave a gap between them.
+        val now = clock.millis()
+        // The margin covers a host clock running ahead of the exchange's.
+        val closedBefore = now - hyperliquidProperties.closedCandleMarginMs
+        val windows = windowsFor(startTime, minOf(endTime, now), windowSpanMs)
 
         logger.info {
             "Starting kline fetch — coin=$coin, interval=$interval, startTime=$startTime, " +
@@ -194,6 +207,7 @@ class HyperliquidKlineClient(
             // window returns its final candle plus the next window's first.
             for (kline in batch) {
                 if (kline.openTime < window.first || kline.openTime > window.last) continue
+                if (kline.closeTime >= closedBefore) continue
                 if (kline.openTime > lastEmittedOpenTime) {
                     emit(kline)
                     lastEmittedOpenTime = kline.openTime
@@ -211,7 +225,8 @@ class HyperliquidKlineClient(
     }
 
     /**
-     * Fetches a single window of candles from the Hyperliquid API.
+     * Fetches a single window of candles from the Hyperliquid API, retrying transient
+     * failures (see [withRetry]).
      *
      * Hyperliquid uses POST /info with JSON body:
      * {
@@ -235,11 +250,13 @@ class HyperliquidKlineClient(
             ),
         )
 
-        val response: List<Map<String, Any>> = webClient.post()
-            .uri("/info")
-            .bodyValue(requestBody)
-            .retrieve()
-            .awaitBody()
+        val response = withRetry(hyperliquidProperties.retry, hyperliquidProperties.requestDelayMs, clock) {
+            webClient.post()
+                .uri("/info")
+                .bodyValue(requestBody)
+                .retrieve()
+                .bodyToMono<List<Map<String, Any>>>()
+        }
 
         return response.map { KlineData.fromHyperliquidObject(it) }
     }

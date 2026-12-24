@@ -13,11 +13,15 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.reactive.function.client.ExchangeStrategies
 import org.springframework.web.reactive.function.client.WebClient
+import java.time.Clock
 import java.util.*
 
 @Configuration
 @EnableConfigurationProperties(HyperliquidProperties::class, KafkaProperties::class, JobProperties::class)
 class AppConfig {
+
+    @Bean
+    fun clock(): Clock = Clock.systemUTC()
 
     @Bean
     fun webClient(hyperliquidProperties: HyperliquidProperties): WebClient =

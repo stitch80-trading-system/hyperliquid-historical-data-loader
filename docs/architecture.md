@@ -4,7 +4,7 @@
 
 The Hyperliquid Historical Data Loader is a request-driven Spring Boot service that fetches historical candlestick (kline) data from the [Hyperliquid](https://hyperliquid.xyz) exchange REST API and publishes it to Apache Kafka in Avro format. It serves as the historical data ingestion layer for Hyperliquid instruments in the TradingSystem pipeline.
 
-Unlike the Binance historical loader, this service has **no predefined instrument list** — symbols are specified dynamically via REST API requests at runtime.
+The service has **no predefined instrument list** — coins are specified in REST API requests at runtime.
 
 ## Technology Stack
 
@@ -32,6 +32,7 @@ flowchart LR
         Kafka["Apache Kafka"]
         SR["Schema Registry"]
         Core["Processing Core<br/>(Kafka Streams)"]
+        Connect["Kafka Connect<br/>(JDBC sink)"]
         DB["TimescaleDB"]
     end
 
@@ -41,7 +42,9 @@ flowchart LR
     Loader -- "Avro records" --> Kafka
     Loader -- "register schema" --> SR
     Kafka -- "hist.hyperliquid.klines.*" --> Core
-    Core --> DB
+    Core -- "enriched klines" --> Kafka
+    Kafka --> Connect
+    Connect --> DB
 ```
 
 ## Component Architecture
@@ -58,7 +61,7 @@ flowchart TD
     end
 
     subgraph Data Ingestion
-        HKC["HyperliquidKlineClient<br/>(API pagination)"]
+        HKC["HyperliquidKlineClient<br/>(windowed fetch)"]
     end
 
     subgraph Kafka Layer
@@ -115,7 +118,7 @@ sequenceDiagram
         TopicMgr->>Kafka: createTopic()
     end
 
-    loop Paginated fetch (500 candles/batch)
+    loop Every time window (250 candles)
         Service->>Client: fetchKlines() → Flow<KlineData>
         Client->>Client: POST api.hyperliquid.xyz/info
         Client-->>Service: batch of candles
@@ -163,7 +166,7 @@ stateDiagram-v2
 REST controller exposing four endpoints for submitting load jobs and querying their status. Accepts single-coin and batch requests, returns `202 Accepted` with job metadata. Delegates all logic to `JobService`.
 
 ### JobService
-Central orchestrator. Validates incoming requests (coin format, interval, timestamps), creates `JobState` entries tracked in a `ConcurrentHashMap`, and launches background coroutines via `SupervisorJob` for fault isolation. Coordinates topic preparation, data fetching, and Kafka production. Logs progress every 500 records (configurable).
+Central orchestrator. Validates incoming requests (non-blank coin, interval, timestamps), creates `JobState` entries tracked in a `ConcurrentHashMap`, and launches background coroutines via `SupervisorJob` for fault isolation. Coordinates topic preparation, data fetching, and Kafka production. Logs progress every 500 records (configurable).
 
 ### HyperliquidKlineClient
 REST client that calls Hyperliquid's `candleSnapshot` endpoint. Returns a Kotlin `Flow<KlineData>` for backpressure-friendly streaming.
@@ -172,11 +175,13 @@ Rather than chasing a cursor and stopping when a response looks exhausted, it sp
 
 Each response is bounded to the window that was actually requested before being emitted. Windows are disjoint, so this discards responses the API anchored elsewhere and makes cross-window duplicates impossible; a strictly-increasing `openTime` check then absorbs the inclusive-boundary overlap, since a window sized for N candles has been observed returning N+1. It still delays between calls (1100ms by default) to respect rate limits (20 weight/call, 1200 weight/min).
 
+Only candles that had closed (with a 2 s safety margin) when the fetch started are emitted, and no window is requested past that moment. Each request is retried on IO errors, timeouts, HTTP 429 and 5xx with a doubling wait (`RequestRetry.kt`).
+
 ### KafkaTopicManager
 Manages Kafka topic lifecycle using `AdminClient`. Before ingestion, either creates the topic (if missing) or clears existing records (if present). Topics are created with 1 partition, replication factor 1, and infinite retention.
 
 ### KlineKafkaProducer
-Sends Avro-serialized kline records to Kafka. Each send is **awaited** via `suspendCancellableCoroutine`, guaranteeing record ordering within the topic. Uses `openTime` as the Kafka record key. Publishes Micrometer counters for sent/failed records.
+Sends Avro-serialized kline records to Kafka. Each send is **awaited** via `suspendCancellableCoroutine`, guaranteeing record ordering within the topic. Uses the uppercase coin as the Kafka record key. Publishes Micrometer counters for sent/failed records.
 
 ### KlineAvroMapper
 Converts `KlineData` domain objects to Avro `GenericRecord` using the `HistoricalKlineEvent` schema. Sets Hyperliquid-unavailable fields (`quoteVolume`, `takerBuyBaseVolume`, `takerBuyQuoteVolume`) to `"0"` for schema compatibility with the Binance loader.
@@ -185,9 +190,9 @@ Converts `KlineData` domain objects to Avro `GenericRecord` using the `Historica
 
 | Decision | Rationale |
 |----------|-----------|
-| **Sequential pagination** | Preserves chronological order in Kafka topics and respects Hyperliquid's rate limits. Parallel fetching would complicate ordering guarantees. |
+| **Sequential window walk** | Preserves chronological order in Kafka topics and respects Hyperliquid's rate limits. Parallel fetching would complicate ordering guarantees. |
 | **Awaited Kafka sends** | Each `send()` suspends until the broker acknowledges, ensuring records are written in order. Combined with a single-partition topic, this guarantees the processing core reads candles chronologically. |
-| **SupervisorJob isolation** | Each load job runs in its own coroutine scope. If one job fails (e.g., invalid coin), other concurrent jobs continue unaffected. |
+| **SupervisorJob isolation** | Each load job runs in its own coroutine under a shared `SupervisorJob`. If one job fails (e.g., invalid coin), other concurrent jobs continue unaffected. |
 | **Idempotent producer** | `enable.idempotence=true` prevents duplicate records on broker retries without requiring application-level dedup. |
 | **Warmup headers** | Records carry `X-Warmup: true` and `X-Warmup-Reset: true` (first record only) headers. The processing core uses these to distinguish historical backfill data from live data and to reset indicator state. |
 | **String prices** | Prices are stored as strings in both the Hyperliquid API response and Avro schema, preserving decimal precision and avoiding floating-point rounding errors. |
@@ -237,13 +242,15 @@ hyperliquid-historical-data-loader/
     │   │   ├── config/
     │   │   │   ├── AppConfig.kt
     │   │   │   ├── HyperliquidProperties.kt
+    │   │   │   ├── RetryProperties.kt
     │   │   │   ├── KafkaProperties.kt
     │   │   │   └── JobProperties.kt
     │   │   ├── controller/
     │   │   │   ├── KlineJobController.kt
     │   │   │   └── GlobalExceptionHandler.kt
     │   │   ├── hyperliquid/
-    │   │   │   └── HyperliquidKlineClient.kt
+    │   │   │   ├── HyperliquidKlineClient.kt
+    │   │   │   └── RequestRetry.kt
     │   │   ├── job/
     │   │   │   └── JobService.kt
     │   │   ├── kafka/
@@ -260,9 +267,25 @@ hyperliquid-historical-data-loader/
     │           └── HistoricalKlineEvent.avsc
     └── test/
         └── kotlin/com/stitch80/historicalloader/
-            └── hyperliquid/
-                ├── HyperliquidApiTest.kt
-                ├── HyperliquidHip3Test.kt
-                ├── HyperliquidHistoryDepthTest.kt
-                └── Hyperliquid4hDepthTest.kt
+            ├── Hyperliquid4hDepthTest.kt          (live API)
+            ├── HyperliquidApiTest.kt              (live API)
+            ├── HyperliquidHip3Test.kt             (live API)
+            ├── HyperliquidHistoryDepthTest.kt     (live API)
+            ├── config/
+            │   ├── RetryPropertiesTest.kt
+            │   └── WebClientBufferLimitTest.kt
+            ├── hyperliquid/
+            │   ├── ApiCallCountTest.kt
+            │   ├── ClosedCandleTest.kt
+            │   ├── FetchKlinesOverlapDedupeTest.kt
+            │   ├── FetchKlinesWindowBoundsRegressionTest.kt
+            │   ├── HyperliquidKlineClientWindowingTest.kt
+            │   ├── RequestRetryTest.kt
+            │   └── StubKlineServer.kt
+            ├── job/
+            │   └── JobServiceTest.kt
+            ├── kafka/
+            │   └── KlineKafkaProducerTest.kt
+            └── serialization/
+                └── KlineAvroMapperTest.kt
 ```
