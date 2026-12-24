@@ -23,7 +23,14 @@ data class HyperliquidProperties(
      * doesn't silently reopen this failure mode.
      */
     val maxInMemorySizeBytes: Int = DEFAULT_MAX_IN_MEMORY_SIZE_BYTES,
+    val retry: RetryProperties = RetryProperties(),
+    /** How far past its close time a candle must be before it counts as closed. */
+    val closedCandleMarginMs: Long = 2_000,
 ) {
+    init {
+        require(closedCandleMarginMs >= 0) { "hyperliquid.closed-candle-margin-ms must not be negative, was $closedCandleMarginMs" }
+    }
+
     companion object {
         /** 4 MB — headroom well beyond any response a 250-candle window can produce. */
         const val DEFAULT_MAX_IN_MEMORY_SIZE_BYTES: Int = 4 * 1024 * 1024

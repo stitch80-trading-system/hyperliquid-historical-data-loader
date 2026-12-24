@@ -36,5 +36,6 @@ jobs:
           ./gradlew assemble test -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64
           --tests 'com.stitch80.historicalloader.config.*'
           --tests 'com.stitch80.historicalloader.hyperliquid.*'
+          --tests 'com.stitch80.historicalloader.job.*'
           --tests 'com.stitch80.historicalloader.kafka.*'
           --tests 'com.stitch80.historicalloader.serialization.*'

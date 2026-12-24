@@ -70,6 +70,12 @@ All properties are defined in `src/main/resources/application.yml`.
 | `hyperliquid.max-candles-per-window` | `250` | Size of each request window, in candles' worth of time for the interval. Not a Hyperliquid limit on response size — the client walks the requested range in fixed windows because neither an empty nor a short response can be trusted to mean history is exhausted. Chosen empirically: 500, 400 and 360 return zero rows for ARB 4h from 2023-03-22 while 300 and below return the correct data. |
 | `hyperliquid.request-delay-ms` | `1100` | Delay in ms between paginated API calls for rate limiting |
 | `hyperliquid.max-in-memory-size-bytes` | `4194304` | Largest HTTP response body the client will buffer |
+| `hyperliquid.retry.max-attempts` | `5` | Attempts per request, the first included, for IO errors, timeouts, HTTP 429 and 5xx. Other statuses are not retried |
+| `hyperliquid.retry.initial-backoff-ms` | `1000` | Wait before the second attempt; doubles after each one, and is never shorter than the request delay or a `Retry-After` header |
+| `hyperliquid.retry.max-backoff-ms` | `30000` | Ceiling on the doubling |
+| `hyperliquid.retry.request-timeout-ms` | `30000` | An attempt with no complete response after this long counts as failed |
+| `hyperliquid.retry.max-retry-after-ms` | `300000` | A `Retry-After` longer than this fails the job instead of being waited out |
+| `hyperliquid.closed-candle-margin-ms` | `2000` | A candle counts as closed only this long after its close time, to allow for clock differences |
 
 ### Kafka
 
@@ -140,7 +146,7 @@ curl -X POST http://localhost:8092/api/v1/jobs/klines \
 | `coin` | string | yes | Coin identifier (e.g. `"BTC"`, `"ETH"`, or HIP-3 format `"xyz:GOLD"`) |
 | `interval` | string | yes | Kline interval (see [Supported Intervals](#supported-intervals)) |
 | `startTime` | long | yes | Start time as epoch milliseconds (inclusive) |
-| `endTime` | long | no | End time as epoch milliseconds (inclusive). Defaults to current time |
+| `endTime` | long | no | End time as epoch milliseconds (inclusive). Defaults to current time. Only candles closed when the fetch starts are published |
 
 **Response:** `202 Accepted`
 
@@ -188,7 +194,7 @@ curl -X POST http://localhost:8092/api/v1/jobs/klines/batch \
 | `coins` | string[] | yes | List of coin identifiers |
 | `interval` | string | yes | Kline interval |
 | `startTime` | long | yes | Start time (epoch ms) |
-| `endTime` | long | no | End time (epoch ms). Defaults to current time |
+| `endTime` | long | no | End time (epoch ms). Defaults to current time. Only candles closed when each job's fetch starts are published |
 
 **Response:** `202 Accepted` — array of `JobResponse` objects, one per coin.
 
@@ -312,6 +318,8 @@ The job is still fetching data. For large time ranges with small intervals (e.g.
 **Estimate:** one request per 250-candle window, at most about 54 requests/minute. Loading 1 year of 1-minute data (525,600 candles) takes 2,103 requests, or about 39 minutes plus response time.
 
 ### Job failed with connection error
+
+A `KlineRequestException` message names the HTTP status, or the error type, and the number of attempts made.
 
 Check that the service has outbound HTTPS access to `api.hyperliquid.xyz`. If behind a proxy, configure it via standard JVM proxy properties.
 
